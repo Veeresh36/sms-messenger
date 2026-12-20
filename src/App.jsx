@@ -140,13 +140,20 @@ export default function App() {
     setSending(true);
     const entry = { id: Date.now(), from: onlyDigits(gateway.simNumber), to: target, message: text, at: new Date().toISOString() };
     try {
-      const res = await fetch('/api/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: target, message: text, gateway: { ...gateway, enabled: true } }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error(data.error || `Server error (HTTP ${res.status})`);
+      const payload = { to: target, message: text, gateway: { ...gateway, enabled: true } };
+      let data;
+      if (window.desktopApi?.sendSms) {
+        data = await window.desktopApi.sendSms(payload);
+        if (!data?.ok) throw new Error(data?.error || 'Desktop send failed');
+      } else {
+        const res = await fetch('/api/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || `Server error (HTTP ${res.status})`);
+      }
       setHistory((h) => [{ ...entry, ok: true }, ...h].slice(0, 200));
       toast('success', `Message sent to ${fmtNum(target)}`);
       if (target === to) {

@@ -16,5 +16,5 @@ export default defineConfig(({ mode }) => {
     },
   };
 
-  return { plugins: [react(), smsApi] };
+  return { base: './', plugins: [react(), smsApi] };
 });
