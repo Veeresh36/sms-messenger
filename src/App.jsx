@@ -31,7 +31,6 @@ function smsInfo(text) {
   return { len, parts, left: limit - len, unicode };
 }
 
-const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
 const fmtNum = (n) => (n ? '+' + n : '');
 function timeAgo(iso) {
   const s = Math.floor((Date.now() - new Date(iso)) / 1000);
@@ -104,15 +103,6 @@ export default function App() {
     setToasts((t) => [...t, { id, type, text }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
   };
-
-  const stats = useMemo(() => {
-    const today = history.filter((h) => isToday(h.at));
-    return {
-      today: today.filter((h) => h.ok).length,
-      failed: today.filter((h) => !h.ok).length,
-      total: history.filter((h) => h.ok).length,
-    };
-  }, [history]);
 
   const recents = useMemo(() => {
     const seen = new Set();
@@ -220,22 +210,6 @@ export default function App() {
             <button className="btn btn-primary btn-sm" onClick={() => setDrawer(true)}>Connect device</button>
           </div>
         )}
-
-        {/* ---------- stats ---------- */}
-        <section className="stats">
-          <div className="stat">
-            <span>Sent today</span>
-            <strong>{stats.today}</strong>
-          </div>
-          <div className="stat">
-            <span>Failed today</span>
-            <strong className={stats.failed ? 'danger' : ''}>{stats.failed}</strong>
-          </div>
-          <div className="stat">
-            <span>Total delivered</span>
-            <strong>{stats.total}</strong>
-          </div>
-        </section>
 
         <div className="grid">
           {/* ---------- activity (left) ---------- */}
