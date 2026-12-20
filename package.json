@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "desktop": "vite build && electron .",
-    "desktop:exe": "vite build && electron-builder --win dir"
+    "desktop:exe": "vite build && electron-builder --win dir && node electron/set-icon.js"
   },
   "build": {
     "appId": "com.veeresh.smsmessenger",
@@ -37,6 +37,8 @@
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "png-to-ico": "^3.0.2",
+    "rcedit": "^5.0.2",
     "vite": "^5.4.11"
   }
 }
