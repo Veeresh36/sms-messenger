@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sendSms } from '../server/sms.js';
+import { checkForUpdate, downloadAndInstallUpdate } from './updater.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -34,6 +35,28 @@ ipcMain.handle('send-sms', async (_event, payload) => {
   try {
     const result = await sendSms(process.env, payload);
     return { ok: true, ...result };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('get-version', () => app.getVersion());
+
+ipcMain.handle('check-update', async () => {
+  try {
+    return { ok: true, ...(await checkForUpdate(app.getVersion())) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('install-update', async (event, downloadUrl) => {
+  try {
+    return await downloadAndInstallUpdate(
+      downloadUrl,
+      (progress) => event.sender.send('update-progress', progress),
+      app
+    );
   } catch (err) {
     return { ok: false, error: err.message };
   }

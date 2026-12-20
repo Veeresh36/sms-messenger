@@ -89,11 +89,52 @@ export default function App() {
   const [openCustomer, setOpenCustomer] = useState(null);
   const [replyText, setReplyText] = useState('');
   const [composeOpen, setComposeOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState('0.0.1');
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [updateState, setUpdateState] = useState(null); // { stage, percent, error }
   const msgRef = useRef(null);
 
   useEffect(() => save('gateway', gateway), [gateway]);
   useEffect(() => save('cc', cc), [cc]);
   useEffect(() => save('history4', history), [history]);
+
+  async function checkUpdates(manual = false) {
+    if (!window.desktopApi?.checkUpdate) return;
+    try {
+      const res = await window.desktopApi.checkUpdate();
+      if (res?.currentVersion) setAppVersion(res.currentVersion);
+      if (res?.ok && res.available) {
+        setUpdateInfo(res);
+        setUpdateState(null);
+      } else if (manual) {
+        toast(res?.ok ? 'success' : 'error', res?.ok ? `You are on the latest version (v${res.currentVersion}).` : res?.error || 'Could not check for updates.');
+      }
+    } catch (err) {
+      if (manual) toast('error', err.message);
+    }
+  }
+
+  async function startUpdate() {
+    if (!updateInfo?.downloadUrl || !window.desktopApi?.installUpdate) return;
+    setUpdateState({ stage: 'downloading', percent: 0, error: '' });
+    const unsub = window.desktopApi.onUpdateProgress?.((p) =>
+      setUpdateState((s) => ({ ...(s || {}), ...p }))
+    );
+    try {
+      const res = await window.desktopApi.installUpdate(updateInfo.downloadUrl);
+      if (res && !res.ok) throw new Error(res.error || 'Update failed');
+    } catch (err) {
+      setUpdateState({ stage: 'error', percent: 0, error: err.message });
+    } finally {
+      unsub?.();
+    }
+  }
+
+  useEffect(() => {
+    if (!window.desktopApi?.getVersion) return;
+    window.desktopApi.getVersion().then((v) => v && setAppVersion(v)).catch(() => {});
+    checkUpdates(false);
+  }, []);
 
   const configured =
     gateway.username && gateway.password && (gateway.mode === 'cloud' || gateway.address);
@@ -446,7 +487,24 @@ export default function App() {
 
       {/* ---------- connection drawer ---------- */}
       {drawer && (
-        <ConnectionDrawer gateway={gateway} setGateway={setGateway} onClose={() => setDrawer(false)} configured={configured} />
+        <ConnectionDrawer
+          gateway={gateway}
+          setGateway={setGateway}
+          onClose={() => setDrawer(false)}
+          configured={configured}
+          appVersion={appVersion}
+          onCheckUpdates={() => checkUpdates(true)}
+        />
+      )}
+
+      {/* ---------- update popup ---------- */}
+      {updateInfo?.available && (
+        <UpdateModal
+          info={updateInfo}
+          state={updateState}
+          onUpdate={startUpdate}
+          onClose={() => !updateState && setUpdateInfo(null)}
+        />
       )}
 
       {/* ---------- toasts ---------- */}
@@ -462,8 +520,63 @@ export default function App() {
   );
 }
 
+/* ---------------- update modal ---------------- */
+function UpdateModal({ info, state, onUpdate, onClose }) {
+  const busy = state && state.stage !== 'error';
+  const label =
+    state?.stage === 'downloading'
+      ? `Downloading update… ${state.percent || 0}%`
+      : state?.stage === 'extracting'
+      ? 'Installing update…'
+      : state?.stage === 'restarting'
+      ? 'Restarting Message Sender…'
+      : '';
+
+  return (
+    <div className="compose-backdrop" style={{ display: 'block', zIndex: 55 }}>
+      <div className="update-modal" role="dialog" aria-label="Software update">
+        <div className="panel-head">
+          <h2>Update Available</h2>
+          {!busy && (
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+              <Icon name="x" />
+            </button>
+          )}
+        </div>
+        <p className="muted small" style={{ margin: '0 0 12px' }}>
+          A new version of <strong>Message Sender</strong> is ready: <strong>v{info.latestVersion}</strong> (current: v{info.currentVersion}).
+        </p>
+        {info.releaseNotes && <p className="update-notes">{info.releaseNotes}</p>}
+
+        {busy && (
+          <div className="update-progress">
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${state.percent || 5}%` }} />
+            </div>
+            <span className="muted small">{label}</span>
+          </div>
+        )}
+
+        {state?.stage === 'error' && <p className="err" style={{ margin: '10px 0 0' }}>{state.error}</p>}
+
+        <div className="update-actions">
+          {!busy && (
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Later
+            </button>
+          )}
+          <button type="button" className="btn btn-primary" onClick={onUpdate} disabled={busy}>
+            {busy ? <span className="spinner" /> : <Icon name="retry" size={16} />}
+            {state?.stage === 'error' ? 'Retry update' : busy ? 'Updating…' : 'Update now'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- connection drawer ---------------- */
-function ConnectionDrawer({ gateway, setGateway, onClose, configured }) {
+function ConnectionDrawer({ gateway, setGateway, onClose, configured, appVersion, onCheckUpdates }) {
   const [showPass, setShowPass] = useState(false);
   const set = (k, v) => setGateway((g) => ({ ...g, [k]: v }));
 
@@ -534,6 +647,14 @@ function ConnectionDrawer({ gateway, setGateway, onClose, configured }) {
             onChange={(e) => set('simNumber', e.target.value)} />
 
           <p className="note">Credentials are stored only in this browser.</p>
+          {window.desktopApi?.checkUpdate && (
+            <div className="update-row">
+              <span className="muted small">Desktop app v{appVersion}</span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onCheckUpdates}>
+                Check for updates
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="drawer-foot">
